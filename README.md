@@ -486,3 +486,321 @@ This project is licensed under the **MIT License**.
 > Building modern full-stack AI applications with Next.js, TypeScript, MongoDB, and Generative AI.
 
 ⭐ If you like this project, consider giving it a star!
+
+# Global Error Handling Strategy
+
+This project follows a layered error-handling architecture to ensure application stability, provide a better user experience, and simplify debugging in development and production.
+
+## Error Handling Architecture
+
+```
+Application
+│
+├── app/global-error.tsx          # Root-level error boundary
+├── app/error.tsx                 # Route-level error boundary
+├── components/GlobalErrorListener.tsx
+│                                 # Global JavaScript error listeners
+├── lib/api.ts                    # Fetch/API wrapper
+├── lib/logger.ts                 # Centralized logging
+├── lib/error.ts                  # Error utilities
+├── app/api/*/route.ts            # API error handling
+├── actions/*.ts                  # Server Action error handling
+└── lib/validation.ts             # Input validation
+```
+
+---
+
+# Error Handling Layers
+
+## 1. Global Error Boundary
+
+**File**
+
+```
+app/global-error.tsx
+```
+
+### Purpose
+
+Handles unrecoverable rendering errors that reach the root of the application.
+
+Examples:
+
+- Root Layout crashes
+- Root Template crashes
+- Server Component rendering failures
+- Client Component rendering failures that bubble to the root
+
+### Responsibilities
+
+- Display a fallback UI
+- Log the error
+- Allow the user to retry rendering
+
+---
+
+## 2. Route Error Boundary
+
+**File**
+
+```
+app/error.tsx
+```
+
+### Purpose
+
+Handles rendering errors within a specific route segment.
+
+Instead of crashing the entire application, only the affected route displays a fallback interface.
+
+### Responsibilities
+
+- Display a friendly error message
+- Allow retry using `unstable_retry`
+- Log the exception
+
+---
+
+## 3. Global JavaScript Error Listener
+
+**File**
+
+```
+components/GlobalErrorListener.tsx
+```
+
+### Purpose
+
+Captures JavaScript errors that React Error Boundaries cannot catch.
+
+Handled events include:
+
+- `window.onerror`
+- `window.unhandledrejection`
+
+Examples:
+
+- Unhandled Promise Rejections
+- Async errors
+- Runtime JavaScript exceptions
+- Third-party library failures
+
+---
+
+## 4. API Route Error Handling
+
+Every Route Handler should use `try/catch`.
+
+Example responsibilities:
+
+- Prevent application crashes
+- Return standardized JSON responses
+- Log unexpected exceptions
+- Hide internal implementation details from clients
+
+Recommended response format:
+
+```json
+{
+  "success": false,
+  "message": "Internal Server Error"
+}
+```
+
+---
+
+## 5. Server Action Error Handling
+
+All Server Actions should handle operational failures using `try/catch`.
+
+Server Actions should return structured responses instead of exposing stack traces.
+
+Recommended format:
+
+```ts
+{
+    success: boolean;
+    message?: string;
+    data?: unknown;
+}
+```
+
+---
+
+## 6. Fetch/API Wrapper
+
+Avoid calling `fetch()` directly throughout the application.
+
+Instead, use a centralized API wrapper that:
+
+- Checks HTTP status codes
+- Throws standardized errors
+- Simplifies client-side error handling
+- Reduces duplicate code
+
+Benefits:
+
+- Consistent behavior
+- Cleaner components
+- Easier maintenance
+
+---
+
+## 7. Input Validation
+
+Validate all incoming data before processing.
+
+Examples include:
+
+- Form submissions
+- API payloads
+- Server Action inputs
+- Query parameters
+
+Validation prevents invalid data from causing runtime exceptions.
+
+---
+
+## 8. Logging
+
+Unexpected errors should always be logged.
+
+Development:
+
+```
+console.error(error)
+```
+
+Production (recommended):
+
+- Sentry
+- Datadog
+- New Relic
+- Logtail
+- Axiom
+
+Logging should include:
+
+- Error message
+- Stack trace
+- Timestamp
+- Route
+- User identifier (if available)
+- Request metadata
+
+---
+
+# Expected vs Unexpected Errors
+
+## Expected Errors
+
+Expected errors are part of normal application behavior.
+
+Examples:
+
+- Invalid credentials
+- User not found
+- Validation failures
+- Duplicate email
+- Unauthorized access
+
+These should **not** be thrown as exceptions.
+
+Instead, return structured responses such as:
+
+```ts
+{
+    success: false,
+    message: "User not found"
+}
+```
+
+---
+
+## Unexpected Errors
+
+Unexpected errors indicate bugs or infrastructure failures.
+
+Examples:
+
+- Database connection failure
+- Null reference
+- Network timeout
+- Unhandled exception
+- Rendering failure
+
+These should be thrown and handled by the nearest error boundary or `try/catch` block.
+
+---
+
+# Error Flow
+
+```
+User Action
+      │
+      ▼
+Validation
+      │
+      ├── Invalid
+      │      │
+      │      ▼
+      │ Return Validation Error
+      │
+      ▼
+Business Logic
+      │
+      ├── Expected Error
+      │      │
+      │      ▼
+      │ Return Friendly Response
+      │
+      ▼
+Unexpected Exception
+      │
+      ▼
+try/catch
+      │
+      ├── API Route
+      ├── Server Action
+      ├── Fetch Wrapper
+      │
+      ▼
+Error Boundary
+      │
+      ▼
+Fallback UI
+      │
+      ▼
+Logger
+```
+
+---
+
+# Best Practices
+
+- Use `app/global-error.tsx` for root-level rendering failures.
+- Use `app/error.tsx` for route-specific rendering errors.
+- Wrap all API routes with `try/catch`.
+- Handle all Server Action failures gracefully.
+- Validate all external input before processing.
+- Avoid exposing stack traces to end users.
+- Return consistent error response formats.
+- Use centralized logging in production.
+- Catch unhandled promise rejections with global listeners.
+- Prefer returning expected errors instead of throwing exceptions.
+- Throw errors only for truly unexpected situations.
+- Display user-friendly error messages while logging technical details internally.
+
+---
+
+# Summary
+
+This layered error-handling strategy ensures that:
+
+- Rendering failures do not crash the entire application.
+- API and Server Action errors are handled consistently.
+- JavaScript runtime exceptions are captured globally.
+- Invalid user input is caught before processing.
+- Unexpected failures are logged for debugging.
+- Users receive clear, actionable error messages instead of raw stack traces.
+- The application remains stable, maintainable, and production-ready.
